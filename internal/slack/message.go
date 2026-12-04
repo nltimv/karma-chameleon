@@ -14,6 +14,10 @@ const (
 	// ActionPlusOne is the action ID of the +1 button on karma messages.
 	ActionPlusOne = "actionPlusOne"
 
+	// ActionDismiss is the action ID of the button that dismisses an
+	// ephemeral message.
+	ActionDismiss = "actionDismiss"
+
 	// maxPlusOnesShown is how many users who gave a +1 are mentioned on a
 	// karma message. Any others are summed up as "+ x more".
 	maxPlusOnesShown = 5
@@ -66,12 +70,33 @@ func UpdateKarma(message string, ctx *MessageContext, ts string, plusOneUserIDs 
 	return err
 }
 
-// SayEphemeral posts a message in the channel that only userID can see.
+// SayEphemeral posts a message in the channel that only userID can see, with a
+// button to dismiss it.
 func SayEphemeral(message string, ctx *MessageContext, userID string) {
-	_, err := webApi.PostEphemeral(ctx.ChannelId, userID, slack.MsgOptionText(message, false))
+	_, err := webApi.PostEphemeral(ctx.ChannelId, userID,
+		slack.MsgOptionText(message, false),
+		slack.MsgOptionBlocks(getEphemeralMessageBlocks(message)...))
 	if err != nil {
 		log.Error.Printf("Failed posting ephemeral message: %v\n", err)
 	}
+}
+
+// DismissEphemeral deletes the ephemeral message whose Dismiss button was
+// clicked. Ephemeral messages cannot be deleted with chat.delete, only through
+// the response URL of an interaction with them.
+func DismissEphemeral(channelID string, responseURL string) {
+	_, _, err := webApi.PostMessage(channelID, slack.MsgOptionDeleteOriginal(responseURL))
+	if err != nil {
+		log.Error.Printf("Failed dismissing ephemeral message: %v\n", err)
+	}
+}
+
+func getEphemeralMessageBlocks(message string) []slack.Block {
+	messageBlock := slack.NewSectionBlock(
+		slack.NewTextBlockObject("mrkdwn", message, false, false), nil, nil)
+	dismissButton := slack.NewButtonBlockElement(ActionDismiss, "valueDismiss", slack.NewTextBlockObject("plain_text", "Dismiss", false, false))
+
+	return []slack.Block{messageBlock, slack.NewActionBlock("msgEphemeralActions", dismissButton)}
 }
 
 func getKarmaMessageBlocks(message string, ctx *MessageContext, plusOneUserIDs []string) []slack.Block {

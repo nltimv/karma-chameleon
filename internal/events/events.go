@@ -105,6 +105,8 @@ func handleInteraction(evt *socketmode.Event, client *socketmode.Client) {
 		karma.OpenLeaderboard(&interaction)
 	case slack.ActionPlusOne:
 		karma.ProcessPlusOne(&interaction)
+	case slack.ActionDismiss:
+		slack.DismissEphemeral(interaction.Container.ChannelID, interaction.ResponseURL)
 	default:
 		log.Default.Printf("Unknown action ID: %s\n", actionId)
 	}

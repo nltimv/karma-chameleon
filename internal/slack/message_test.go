@@ -63,3 +63,13 @@ func assertBlockTypes(t *testing.T, blocks []slack.Block, want ...slack.MessageB
 		}
 	}
 }
+
+func TestGetEphemeralMessageBlocks(t *testing.T) {
+	blocks := getEphemeralMessageBlocks("text")
+	assertBlockTypes(t, blocks, slack.MBTSection, slack.MBTAction)
+
+	elements := blocks[1].(*slack.ActionBlock).Elements.ElementSet
+	if len(elements) != 1 || elements[0].(*slack.ButtonBlockElement).ActionID != ActionDismiss {
+		t.Errorf("expected the message to have a Dismiss button, got %+v", elements)
+	}
+}
