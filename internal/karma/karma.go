@@ -10,6 +10,11 @@ import (
 	"nltimv.com/karma-chameleon/internal/slack"
 )
 
+const (
+	responseSelfBoost = "Nice try! You can't boost your own ego. 😜"
+	responseSelfGroup = "Nice try! Creating a user group for yourself so you can get group karma? You're smart, but not smart enough! 😜"
+)
+
 func ProcessGetUserKarma(ev *slackevents.MessageEvent, apiEvent *slackevents.EventsAPIEvent, re *regexp.Regexp) {
 	matches := re.FindStringSubmatch(ev.Text)
 	userID := matches[1]
@@ -62,7 +67,7 @@ func ProcessUserKarma(ev *slackevents.MessageEvent, apiEvent *slackevents.Events
 				return
 			}
 		} else {
-			slack.Say("Nice try! You can't boost your own ego. 😜", ctx, nil)
+			slack.Say(responseSelfBoost, ctx, nil)
 			return
 		}
 	} else {
@@ -82,7 +87,7 @@ func ProcessUserKarma(ev *slackevents.MessageEvent, apiEvent *slackevents.Events
 		response = fmt.Sprintf("<@%s>'s karma took a double hit! 💔 They now have %d karma.", userID, user.Karma)
 	}
 
-	slack.Say(response, ctx, nil)
+	sayKarma(response, ctx, incrementValue, db.TargetTypeUser, userID, ev.User)
 }
 
 func ProcessGroupKarma(ev *slackevents.MessageEvent, apiEvent *slackevents.EventsAPIEvent, re *regexp.Regexp) {
@@ -102,7 +107,7 @@ func ProcessGroupKarma(ev *slackevents.MessageEvent, apiEvent *slackevents.Event
 	if len(usergroupMembers) == 0 {
 		return
 	} else if len(usergroupMembers) == 1 && usergroupMembers[0] == ev.User {
-		slack.Say("Nice try! Creating a user group for youself so you can get group karma? You're smart, but not smart enough! 😜", ctx, nil)
+		slack.Say(responseSelfGroup, ctx, nil)
 		return
 	}
 
@@ -136,7 +141,35 @@ func ProcessGroupKarma(ev *slackevents.MessageEvent, apiEvent *slackevents.Event
 		response = fmt.Sprintf("The karma of <!subteam^%s> and its members took a double hit! 💔 They now have %d karma.", groupID, group.Karma)
 	}
 
-	slack.Say(response, ctx, nil)
+	sayKarma(response, ctx, incrementValue, db.TargetTypeGroup, groupID, ev.User)
+}
+
+// sayKarma posts the response to a karma change. Responses to karma boosts get
+// a +1 button, and are saved so that the +1s on them can be handled.
+func sayKarma(response string, ctx *slack.MessageContext, incrementValue int, targetType db.TargetType, targetID string, giverID string) {
+	if incrementValue < 0 {
+		slack.Say(response, ctx, nil)
+		return
+	}
+
+	ts, err := slack.SayKarma(response, ctx)
+	if err != nil {
+		log.Error.Printf("Error while posting karma message: %v\n", err)
+		return
+	}
+
+	err = db.CreateKarmaMessage(&db.KarmaMessage{
+		TeamId:     ctx.TeamId,
+		ChannelId:  ctx.ChannelId,
+		MessageTs:  ts,
+		TargetType: targetType,
+		TargetId:   targetID,
+		GiverId:    giverID,
+		Text:       response,
+	})
+	if err != nil {
+		log.Error.Printf("Error while saving karma message: %v\n", err)
+	}
 }
 
 func getIncrement(incrString string) int {
