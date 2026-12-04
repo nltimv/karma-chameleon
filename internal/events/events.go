@@ -103,6 +103,8 @@ func handleInteraction(evt *socketmode.Event, client *socketmode.Client) {
 	switch actionId {
 	case interactionActionLeaderboardUsers:
 		karma.OpenLeaderboard(&interaction)
+	case slack.ActionPlusOne:
+		karma.ProcessPlusOne(&interaction)
 	default:
 		log.Default.Printf("Unknown action ID: %s\n", actionId)
 	}

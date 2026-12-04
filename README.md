@@ -74,6 +74,9 @@ Replace `@group` with the handle of the user group you want to do karma operatio
 | `@group ---`   | Takes away two karma from @group and all its members.                                                                     |
 | `@group karma` | Returns the current karma of @group.                                                                                      |
 
+### +1 button
+When a user or user group gets karma (`++` or `+++`), the bot's message has a 👍 **+1** button. Clicking it gives the same user or group (and its members, excluding yourself) one more karma. The bot posts no new message: it updates the original one with a hint that lists who gave a +1 (the first five, then `+ x more`). You can give one +1 per message, and not on karma you gave or got yourself.
+
 ## Development
 
 To start development of the bot, fork and check out the repo and install all dependencies. Make sure you have Python 3 and Go installed on your computer.

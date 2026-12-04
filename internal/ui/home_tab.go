@@ -72,6 +72,12 @@ func ShowHomeTab(ev *slackevents.AppHomeOpenedEvent) {
 		nil,
 	))
 
+	blocks = append(blocks, slackapi.NewSectionBlock(
+		slackapi.NewTextBlockObject("mrkdwn", "*+1 button*\nWhen someone gets karma, the bot's message has a :+1: *+1* button. Click it to give the same user or group one more karma. The message then shows who gave a +1. You can give one +1 per message, and not on karma you gave or got yourself.", false, false),
+		nil,
+		nil,
+	))
+
 	blocks = append(blocks, slackapi.NewDividerBlock())
 
 	blocks = append(blocks, slackapi.NewHeaderBlock(

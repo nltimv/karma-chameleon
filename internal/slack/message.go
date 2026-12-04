@@ -3,8 +3,20 @@ package slack
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/slack-go/slack"
+
+	"nltimv.com/karma-chameleon/internal/log"
+)
+
+const (
+	// ActionPlusOne is the action ID of the +1 button on karma messages.
+	ActionPlusOne = "actionPlusOne"
+
+	// maxPlusOnesShown is how many users who gave a +1 are mentioned on a
+	// karma message. Any others are summed up as "+ x more".
+	maxPlusOnesShown = 5
 )
 
 type ExtraFields struct {
@@ -33,13 +45,75 @@ func Say(message string, ctx *MessageContext, extraFields []*ExtraFields) {
 	}
 	messageBlock := slack.NewSectionBlock(
 		slack.NewTextBlockObject("mrkdwn", message, false, false), fields, nil)
-	divider := slack.NewDividerBlock()
-	buttonBlock := getStandardButtons(ctx)
 
-	_, _, err := webApi.PostMessage(ctx.ChannelId, slack.MsgOptionBlocks(messageBlock, divider, buttonBlock))
+	_, _, err := webApi.PostMessage(ctx.ChannelId, slack.MsgOptionBlocks(withStandardBlocks(ctx, messageBlock)...))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed posting message: %v\n", err)
 	}
+}
+
+// SayKarma posts a karma message with a +1 button, and returns the timestamp
+// of the posted message.
+func SayKarma(message string, ctx *MessageContext) (string, error) {
+	_, ts, err := webApi.PostMessage(ctx.ChannelId, slack.MsgOptionBlocks(getKarmaMessageBlocks(message, ctx, nil)...))
+	return ts, err
+}
+
+// UpdateKarma updates the karma message posted at ts to show the users who
+// gave it a +1.
+func UpdateKarma(message string, ctx *MessageContext, ts string, plusOneUserIDs []string) error {
+	_, _, _, err := webApi.UpdateMessage(ctx.ChannelId, ts, slack.MsgOptionBlocks(getKarmaMessageBlocks(message, ctx, plusOneUserIDs)...))
+	return err
+}
+
+// SayEphemeral posts a message in the channel that only userID can see.
+func SayEphemeral(message string, ctx *MessageContext, userID string) {
+	_, err := webApi.PostEphemeral(ctx.ChannelId, userID, slack.MsgOptionText(message, false))
+	if err != nil {
+		log.Error.Printf("Failed posting ephemeral message: %v\n", err)
+	}
+}
+
+func getKarmaMessageBlocks(message string, ctx *MessageContext, plusOneUserIDs []string) []slack.Block {
+	plusOneButton := slack.NewButtonBlockElement(ActionPlusOne, "valuePlusOne", slack.NewTextBlockObject("plain_text", ":+1: +1", true, false))
+	messageBlock := slack.NewSectionBlock(
+		slack.NewTextBlockObject("mrkdwn", message, false, false), nil, slack.NewAccessory(plusOneButton))
+
+	if len(plusOneUserIDs) == 0 {
+		return withStandardBlocks(ctx, messageBlock)
+	}
+
+	plusOnesBlock := slack.NewContextBlock("blockPlusOnes",
+		slack.NewTextBlockObject("mrkdwn", getPlusOnesText(plusOneUserIDs), false, true))
+
+	return withStandardBlocks(ctx, messageBlock, plusOnesBlock)
+}
+
+// getPlusOnesText returns the hint that lists the users who gave a +1, for
+// example ":+1: +1 from @a, @b, @c, @d, @e _+ 2 more_".
+func getPlusOnesText(plusOneUserIDs []string) string {
+	shown := plusOneUserIDs
+	if len(shown) > maxPlusOnesShown {
+		shown = shown[:maxPlusOnesShown]
+	}
+
+	mentions := make([]string, len(shown))
+	for i, userID := range shown {
+		mentions[i] = fmt.Sprintf("<@%s>", userID)
+	}
+
+	text := fmt.Sprintf(":+1: +1 from %s", strings.Join(mentions, ", "))
+	if extra := len(plusOneUserIDs) - len(shown); extra > 0 {
+		text += fmt.Sprintf(" _+ %d more_", extra)
+	}
+
+	return text
+}
+
+func withStandardBlocks(ctx *MessageContext, contentBlocks ...slack.Block) []slack.Block {
+	blocks := make([]slack.Block, 0, len(contentBlocks)+2)
+	blocks = append(blocks, contentBlocks...)
+	return append(blocks, slack.NewDividerBlock(), getStandardButtons(ctx))
 }
 
 func getStandardButtons(ctx *MessageContext) *slack.ActionBlock {
